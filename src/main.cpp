@@ -1,18 +1,27 @@
 #include "main.h"
 #include "pros/abstract_motor.hpp"
 #include "lemlib/api.hpp"
+#include "pros/adi.hpp"
 #include "pros/imu.hpp"
+#include "pros/misc.h"
 
 const int DEADBAND = 8;
 const int SLEW_STEP  = 5;
 
 // drivetrain motors
-pros::MotorGroup left_mg({1, -2, 3});    
-pros::MotorGroup right_mg({-4, 5, -6}); 
+pros::MotorGroup left_mg({1, 2, 3});    
+pros::MotorGroup right_mg({4, 5, 6}); 
 
 // intake + outtake motors
 pros::Motor intake(7);   // intake motor
 pros::Motor outtake(8);  // outtake motor
+
+pros::adi::DigitalOut piston('A');
+pros::adi::DigitalOut piston2('B');
+
+
+bool pistonState = false;
+bool lastPress = false;
 
 // drivetrain
 lemlib::Drivetrain drivetrain(
@@ -78,8 +87,12 @@ void initialize() {
     pros::lcd::register_btn1_cb(on_center_button);
 }
 
-void disabled() {}
-void competition_initialize() {}
+void disabled() {
+	
+}
+void competition_initialize() {
+
+}
 
 void autonomous() {
     chassis.setPose(0, 0, 0);
@@ -91,8 +104,10 @@ void opcontrol() {
 
         // --- DRIVE CONTROL ---
         int leftY = controller.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
-        int rightY = controller.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_Y);
-        chassis.tank(leftY, rightY);
+        int leftX = controller.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_X);
+
+        // move the robot
+        chassis.arcade(leftY, leftX);
 
         // --- INTAKE CONTROL ---
         if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R1)) {
@@ -105,12 +120,23 @@ void opcontrol() {
 
         // --- OUTTAKE CONTROL ---
         if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_L1)) {
-            outtake.move(127);  // outtake forward
+            outtake.move_velocity(200);  // outtake forward
         } else if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_L2)) {
-            outtake.move(-127); // outtake reverse
+            outtake.move_velocity(-200); // outtake reverse
         } else {
-            outtake.move(0);    // stop
+            outtake.move_velocity(0);    // stop
         }
+
+		bool pressed = controller.get_digital(pros::E_CONTROLLER_DIGITAL_A);
+
+        if (pressed && !lastPress) {
+            // Toggle the piston
+            pistonState = !pistonState;
+            piston.set_value(pistonState);
+        }
+
+        lastPress = pressed;
+
 
         pros::delay(25);
     }
